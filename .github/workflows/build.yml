@@ -1,0 +1,26 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Swift version
+        run: swift --version
+      - name: Build release binary
+        run: swift build -c release
+      - name: Check install script syntax
+        run: bash -n scripts/install.sh
+      - name: Check the binary starts and answers initialize
+        timeout-minutes: 2
+        run: |
+          printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"0"}}}' \
+            | .build/release/ss-vision-mcp | head -1 | grep -q '"ss-vision-mcp"'

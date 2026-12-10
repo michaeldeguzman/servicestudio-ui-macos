@@ -1,0 +1,17 @@
+# Build output
+.build/
+.swiftpm/
+*.xcodeproj/
+xcuserdata/
+
+# macOS
+.DS_Store
+
+# Local backups and working notes (not for the public repo)
+backup-*/
+*.bak-*
+HANDOFF-*.md
+
+# Audit logs and screenshots, if ever copied here
+*.jsonl
+*.png

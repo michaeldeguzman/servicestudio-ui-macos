@@ -1,0 +1,47 @@
+name: Bug report
+description: Something ss-vision-mcp did wrong or could not do
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Redact environment host names and client module names before posting. Report safety bypasses privately (see SECURITY.md), not here.
+  - type: input
+    id: version
+    attributes:
+      label: ss-vision-mcp version
+      placeholder: "0.1.23 (serverInfo.version, or Server.swift)"
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: macOS and Service Studio versions
+      placeholder: "macOS 15.2, Service Studio 11.55.100"
+    validations:
+      required: true
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Agent
+      options: [Claude Code, Kiro, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: calls
+    attributes:
+      label: Tool calls and results
+      description: The ss_* calls and their results, plus `ss_state` output.
+      render: json
+  - type: textarea
+    id: audit
+    attributes:
+      label: Audit log lines
+      description: From ~/Library/Logs/ss-vision-mcp/audit.jsonl, redacted.
+      render: json
