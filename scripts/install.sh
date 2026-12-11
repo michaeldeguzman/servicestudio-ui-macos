@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build ss-vision-mcp, register it with Claude Code, install the skill and add safety deny rules.
+# Build servicestudio-ui-macos, register it with Claude Code, install the skill and add safety deny rules.
 # Without the claude command it only builds and copies the skill; add the server to Kiro by hand (see README).
 # It does not stop copies of the server that are already running (another Claude Code session, Kiro);
 # they keep the old build until they restart.
@@ -29,7 +29,7 @@ case "$HOSTS" in
   *your-dev-env*) echo "That is the placeholder from the README. Use your own development host." >&2; exit 1 ;;
 esac
 
-[ "$(uname -s)" = "Darwin" ] || { echo "ss-vision-mcp runs on macOS only." >&2; exit 1; }
+[ "$(uname -s)" = "Darwin" ] || { echo "servicestudio-ui-macos runs on macOS only." >&2; exit 1; }
 command -v swift >/dev/null 2>&1 || { echo "Swift not found. Install the Xcode command line tools: xcode-select --install" >&2; exit 1; }
 HAVE_CLAUDE=0
 command -v claude >/dev/null 2>&1 && HAVE_CLAUDE=1
@@ -39,11 +39,12 @@ cd "$ROOT"
 
 echo "==> Building release binary"
 swift build -c release
-BIN="$ROOT/.build/release/ss-vision-mcp"
+BIN="$ROOT/.build/release/servicestudio-ui-macos"
 
 if [ "$HAVE_CLAUDE" = 1 ]; then
-echo "==> Registering ss-vision with Claude Code (user scope), allowed: $HOSTS"
-claude mcp remove ss-vision --scope user >/dev/null 2>&1 || true
+echo "==> Registering servicestudio-ui-macos with Claude Code (user scope), allowed: $HOSTS"
+claude mcp remove servicestudio-ui-macos --scope user >/dev/null 2>&1 || true
+claude mcp remove ss-vision --scope user >/dev/null 2>&1 || true   # name before 0.2.0
 ENV_ARGS=(--env "SS_ALLOWED_ENVS=$HOSTS")
 if [ -n "$TRUSTED" ]; then
   echo "    session approval dialog skipped on: $TRUSTED"
@@ -58,7 +59,7 @@ else
   echo "    per-click dialogs: on for every environment"
 fi
 echo "    (run again without --trust / --trust-actions to turn the dialogs back on)"
-claude mcp add ss-vision --scope user "${ENV_ARGS[@]}" -- "$BIN"
+claude mcp add servicestudio-ui-macos --scope user "${ENV_ARGS[@]}" -- "$BIN"
 
 echo "==> Installing skill to ~/.claude/skills/servicestudio-ui-macos"
 mkdir -p "$HOME/.claude/skills"
@@ -104,7 +105,7 @@ fi
 
 echo
 echo "Done. Binary: $BIN"
-[ "$HAVE_CLAUDE" = 1 ] && echo "Start a new Claude Code session and run /mcp to check ss-vision is connected."
-echo "Copies of ss-vision that are already running (other Claude Code sessions, Kiro) keep the old build until they restart."
+[ "$HAVE_CLAUDE" = 1 ] && echo "Start a new Claude Code session and run /mcp to check servicestudio-ui-macos is connected."
+echo "Copies of servicestudio-ui-macos that are already running (other Claude Code sessions, Kiro) keep the old build until they restart."
 echo "Grant Screen Recording and Accessibility to the app that runs the server (your terminal for Claude Code, or Kiro) if you have not already."
 echo "Do not register general desktop automation MCP servers (Peekaboo, computer use) in the same sessions."

@@ -1,11 +1,11 @@
 ---
 name: servicestudio-ui-macos
-description: Drive the OutSystems Service Studio 11 UI on macOS through the ss-vision-mcp tools, only for steps the Service Studio MCP (servicestudio-mcp-oml) cannot do - connect to an environment, add or remove dependencies, create applications and modules, show an element in the editor, and open or close modules when the Service Studio MCP has no openModule or closeModule. Use the Service Studio MCP for reading, editing, validating, opening and closing modules, and publishing.
+description: Drive the OutSystems Service Studio 11 UI on macOS through the servicestudio-ui-macos MCP server's ss_* tools, only for steps the Service Studio MCP (servicestudio-mcp-oml) cannot do - connect to an environment, add or remove dependencies, create applications and modules, show an element in the editor, and open or close modules when the Service Studio MCP has no openModule or closeModule. Use the Service Studio MCP for reading, editing, validating, opening and closing modules, and publishing.
 ---
 
 # Service Studio UI driver (macOS)
 
-Skill version 0.1.23, for ss-vision-mcp 0.1.23. The master copy lives in the ss-vision-mcp repo (`skill/servicestudio-ui-macos`); other copies are taken from it.
+Skill version 0.2.0, for the servicestudio-ui-macos server 0.2.0 (named ss-vision-mcp before 0.2.0). The master copy lives in the servicestudio-ui-macos repo (`skill/servicestudio-ui-macos`); other copies are taken from it.
 
 ## Principles
 
@@ -33,7 +33,7 @@ Skill version 0.1.23, for ss-vision-mcp 0.1.23. The master copy lives in the ss-
 - A module tab named in `ss_click_text` is found through accessibility by exact module name. A close spelling match that names a different module is refused, with the list of open module tabs. `Search for "X" in Forge` links are never matched unless your text asks for them.
 - It will not act inside Service Studio's MCP session approval prompt. Ask the user to answer it.
 
-**Never answer an approval yourself.** The Allow dialogs from ss-vision-mcp and Service Studio's MCP session prompt are for the person at the Mac. Do not click, close or dismiss them with any other tool (a desktop automation MCP, computer use, `osascript`, `cliclick` or similar), and do not change the MCP configuration or `SS_ALLOWED_ENVS`. If a dialog is waiting, tell the user and wait.
+**Never answer an approval yourself.** The Allow dialogs from the servicestudio-ui-macos server and Service Studio's MCP session prompt are for the person at the Mac. Do not click, close or dismiss them with any other tool (a desktop automation MCP, computer use, `osascript`, `cliclick` or similar), and do not change the MCP configuration or `SS_ALLOWED_ENVS`. If a dialog is waiting, tell the user and wait.
 
 These are a safety net, not a substitute for asking. Ask in chat before any step below marked **consent**.
 

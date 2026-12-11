@@ -23,4 +23,4 @@ jobs:
         timeout-minutes: 2
         run: |
           printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"0"}}}' \
-            | .build/release/ss-vision-mcp | head -1 | grep -q '"ss-vision-mcp"'
+            | .build/release/servicestudio-ui-macos | head -1 | grep -q '"servicestudio-ui-macos"'

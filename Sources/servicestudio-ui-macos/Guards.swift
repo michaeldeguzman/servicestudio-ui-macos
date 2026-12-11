@@ -121,7 +121,7 @@ enum Guards {
     static func confirm(_ question: String) -> Bool {
         let escaped = question.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
         let script = """
-        display dialog "\(escaped)" with title "ss-vision-mcp" buttons {"Deny", "Allow"} default button "Deny" cancel button "Deny" with icon caution giving up after 60
+        display dialog "\(escaped)" with title "servicestudio-ui-macos" buttons {"Deny", "Allow"} default button "Deny" cancel button "Deny" with icon caution giving up after 60
         """
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")

@@ -1,6 +1,6 @@
 # Security
 
-ss-vision-mcp lets an AI agent click in Service Studio. Its safety rests on a few rules enforced in code: the environment allowlist, the Allow dialogs on the Mac, the fixed key list, and the refusal to touch Service Studio's MCP approval prompt. See "Safety, enforced in code" in the [README](README.md).
+servicestudio-ui-macos lets an AI agent click in Service Studio. Its safety rests on a few rules enforced in code: the environment allowlist, the Allow dialogs on the Mac, the fixed key list, and the refusal to touch Service Studio's MCP approval prompt. See "Safety, enforced in code" in the [README](README.md).
 
 ## Reporting a problem
 

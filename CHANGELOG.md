@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.0 (11 Dec 2026)
+
+Renamed from ss-vision-mcp to servicestudio-ui-macos, the name the skill already had. No behaviour change; the tool names (`ss_*`) and the `SS_*` variables stay the same.
+
+What changes for an existing install:
+
+- The binary is `.build/release/servicestudio-ui-macos`, and the server reports `servicestudio-ui-macos` as its name.
+- Claude Code: run `scripts/install.sh` again with the same flags. It registers `servicestudio-ui-macos` and removes the old `ss-vision` entry. Tools appear as `mcp__servicestudio-ui-macos__ss_*`.
+- Kiro: in `mcp.json`, rename the `ss-vision` key to `servicestudio-ui-macos` and point `command` at the new binary. Then restart the server in Kiro.
+- The audit log moves to `~/Library/Logs/servicestudio-ui-macos/audit.jsonl`. The old log in `~/Library/Logs/ss-vision-mcp/` is left as it was.
+- The Allow dialogs are titled "servicestudio-ui-macos".
+- If you rename your clone folder, update every path that points at the old one.
+
 ## 0.1.23 (built and tested 11 Dec 2026)
 
 Test with Kiro on 11 Dec 2026: all pass. "All" matches the All filter exactly; Deny on Refresh all and on Replace gives "Not clicked" and changes nothing; the Save Module panel reports `replace_prompt` and `existing_file` with `local_file_saved: false`; right-click opens an entity's context menu and View or Edit Data shows its rows. Escape does not close the data view, so the skill now leaves it by opening another element.

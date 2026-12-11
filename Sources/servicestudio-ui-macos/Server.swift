@@ -2,7 +2,7 @@ import Foundation
 
 /// Minimal MCP server: initialize, ping, tools/list, tools/call. No dependencies.
 final class Server {
-    static let version = "0.1.23"
+    static let version = "0.2.0"
     let tools = Tools()
 
     func handle(_ line: String) async {
@@ -21,7 +21,7 @@ final class Server {
             reply(id, [
                 "protocolVersion": requested,
                 "capabilities": ["tools": ["listChanged": false]],
-                "serverInfo": ["name": "ss-vision-mcp", "version": Server.version],
+                "serverInfo": ["name": "servicestudio-ui-macos", "version": Server.version],
                 "instructions": Tools.instructions,
             ])
         case "ping":

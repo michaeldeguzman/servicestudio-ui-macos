@@ -1,12 +1,14 @@
-# ss-vision-mcp
+# servicestudio-ui-macos
 
-[![Build](https://github.com/michaeldeguzman/ss-vision-mcp/actions/workflows/build.yml/badge.svg)](https://github.com/michaeldeguzman/ss-vision-mcp/actions/workflows/build.yml)
+[![Build](https://github.com/michaeldeguzman/servicestudio-ui-macos/actions/workflows/build.yml/badge.svg)](https://github.com/michaeldeguzman/servicestudio-ui-macos/actions/workflows/build.yml)
 
 An MCP server that lets coding agents drive the **OutSystems Service Studio 11** UI on **macOS**, for the steps the official Service Studio MCP server cannot do: connecting to an environment, opening modules from the environment, Manage Dependencies, creating applications and modules, and closing tabs. Once a module is open, the agent hands over to the Service Studio MCP for reading, editing and publishing.
 
-Status: **0.1.23, early stage.** Built against Service Studio 11.55.100 and tested end to end with Kiro on 10 and 11 Dec 2026. See [CHANGELOG.md](CHANGELOG.md).
+Status: **0.2.0, early stage.** Built against Service Studio 11.55.100 and tested end to end with Kiro on 10 and 11 Dec 2026. Named ss-vision-mcp before 0.2.0; see [CHANGELOG.md](CHANGELOG.md) for moving an existing install.
 
-It works with Claude Code and Kiro, together with the skill in `skill/servicestudio-ui-macos`.
+The repo holds two parts with the same name: the MCP server (the `ss_*` tools) and the skill in `skill/servicestudio-ui-macos` that tells the agent how to use them.
+
+It works with Claude Code and Kiro.
 
 ## Why OCR
 
@@ -41,7 +43,7 @@ Service Studio on macOS is an Avalonia app whose start page, dialogs and module 
 - **No self-approval.** The server refuses to act inside Service Studio's MCP session approval prompt.
 - **No busy clicks.** Clicks are refused while a progress message is on screen.
 - **No credentials.** The agent never signs in. You choose the environment and type your credentials yourself.
-- **Audit log.** Every call is appended to `~/Library/Logs/ss-vision-mcp/audit.jsonl` (typed text is logged as a length only).
+- **Audit log.** Every call is appended to `~/Library/Logs/servicestudio-ui-macos/audit.jsonl` (typed text is logged as a length only).
 
 ### The approval only holds if the agent has no other way in
 
@@ -75,8 +77,8 @@ The last two rules stop the agent removing the others. You can still edit the fi
 ## Get the code
 
 ```bash
-git clone https://github.com/michaeldeguzman/ss-vision-mcp.git
-cd ss-vision-mcp
+git clone https://github.com/michaeldeguzman/servicestudio-ui-macos.git
+cd servicestudio-ui-macos
 swift build -c release
 ```
 
@@ -86,34 +88,34 @@ swift build -c release
 scripts/install.sh your-dev-env.outsystemscloud.com
 ```
 
-Replace the placeholder with your development host; the script refuses the placeholder. It builds the release binary, registers `ss-vision` with Claude Code (user scope) with your allowlist, copies the skill to `~/.claude/skills/` (and to `~/.kiro/skills/` if Kiro is installed), and adds the deny rules above to `~/.claude/settings.json` (a backup is kept).
+Replace the placeholder with your development host; the script refuses the placeholder. It builds the release binary, registers `servicestudio-ui-macos` with Claude Code (user scope) with your allowlist, copies the skill to `~/.claude/skills/` (and to `~/.kiro/skills/` if Kiro is installed), and adds the deny rules above to `~/.claude/settings.json` (a backup is kept).
 
 Then:
 
 1. Grant **Screen Recording** and **Accessibility** to the app that runs Claude Code (Terminal, iTerm or VS Code) in System Settings > Privacy & Security. macOS usually needs the app restarted after Screen Recording is granted.
-2. Start a new Claude Code session and run `/mcp` to check `ss-vision` is connected.
+2. Start a new Claude Code session and run `/mcp` to check `servicestudio-ui-macos` is connected.
 3. Ask the agent to open a module. The first action shows the session Allow dialog on the Mac.
 
 To add it by hand instead:
 
 ```bash
 swift build -c release
-claude mcp add ss-vision --scope user \
+claude mcp add servicestudio-ui-macos --scope user \
   --env SS_ALLOWED_ENVS=your-dev-env.outsystemscloud.com \
-  -- "$(pwd)/.build/release/ss-vision-mcp"
+  -- "$(pwd)/.build/release/servicestudio-ui-macos"
 cp -R skill/servicestudio-ui-macos ~/.claude/skills/
 ```
 
 ## Install for Kiro
 
-1. Build the server: `swift build -c release`. The binary is `.build/release/ss-vision-mcp`; `echo "$(pwd)/.build/release/ss-vision-mcp"` in the clone prints the full path for `mcp.json`.
-2. Add `ss-vision` to an MCP config. A workspace file (`.kiro/settings/mcp.json` in the project) overrides the user file (`~/.kiro/settings/mcp.json`). Edit it yourself, and do not add `autoApprove`:
+1. Build the server: `swift build -c release`. The binary is `.build/release/servicestudio-ui-macos`; `echo "$(pwd)/.build/release/servicestudio-ui-macos"` in the clone prints the full path for `mcp.json`.
+2. Add `servicestudio-ui-macos` to an MCP config. A workspace file (`.kiro/settings/mcp.json` in the project) overrides the user file (`~/.kiro/settings/mcp.json`). Edit it yourself, and do not add `autoApprove`:
 
 ```json
 {
   "mcpServers": {
-    "ss-vision": {
-      "command": "/absolute/path/to/ss-vision-mcp/.build/release/ss-vision-mcp",
+    "servicestudio-ui-macos": {
+      "command": "/absolute/path/to/servicestudio-ui-macos/.build/release/servicestudio-ui-macos",
       "args": [],
       "env": {
         "SS_ALLOWED_ENVS": "your-dev-env.outsystemscloud.com"
@@ -153,7 +155,7 @@ scripts/install.sh your-dev-env.outsystemscloud.com \
 
 To turn trust off, run the script again without `--trust` and `--trust-actions`, then start a new Claude Code session. Every run sets the variables from scratch, so leaving out a flag turns that setting off.
 
-**Kiro:** add `SS_TRUSTED_ENVS` and `SS_TRUSTED_ACTIONS` to the `env` block in `mcp.json`. To turn trust off, delete those lines and restart `ss-vision` in Kiro.
+**Kiro:** add `SS_TRUSTED_ENVS` and `SS_TRUSTED_ACTIONS` to the `env` block in `mcp.json`. To turn trust off, delete those lines and restart `servicestudio-ui-macos` in Kiro.
 
 **Check it is off:** the first action in a new session shows the session Allow dialog again, a Create Module click shows the per-click dialog, and no new `confirmation_skipped` lines appear in the audit log.
 
@@ -162,16 +164,16 @@ To turn trust off, run the script again without `--trust` and `--trust-actions`,
 `scripts/install.sh` does not stop copies of the server that are already running. They keep the old build until they restart.
 
 - **Claude Code:** `git pull`, run `scripts/install.sh` again with the same flags, then start a new session.
-- **Kiro:** wait until the agent is not using `ss-vision`, `git pull`, run `swift build -c release`, then restart `ss-vision` in Kiro. Copy the skill again if it changed (see the CHANGELOG).
+- **Kiro:** wait until the agent is not using `servicestudio-ui-macos`, `git pull`, run `swift build -c release`, then restart `servicestudio-ui-macos` in Kiro. Copy the skill again if it changed (see the CHANGELOG).
 
 ## Uninstall
 
 ```bash
-claude mcp remove ss-vision --scope user
+claude mcp remove servicestudio-ui-macos --scope user
 rm -rf ~/.claude/skills/servicestudio-ui-macos ~/.kiro/skills/servicestudio-ui-macos
 ```
 
-Remove the `ss-vision` entry from any Kiro `mcp.json`. The deny rules stay in `~/.claude/settings.json` until you remove them; the backup from the first install sits next to it. The audit log is in `~/Library/Logs/ss-vision-mcp/`.
+Remove the `servicestudio-ui-macos` entry from any Kiro `mcp.json`. The deny rules stay in `~/.claude/settings.json` until you remove them; the backup from the first install sits next to it. The audit log is in `~/Library/Logs/servicestudio-ui-macos/`.
 
 ## Quick test without an agent
 
@@ -182,7 +184,7 @@ printf '%s\n' \
  '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"0"}}}' \
  '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
  '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"ss_state","arguments":{}}}' \
- | SS_ALLOWED_ENVS=your-dev-env.outsystemscloud.com .build/release/ss-vision-mcp
+ | SS_ALLOWED_ENVS=your-dev-env.outsystemscloud.com .build/release/servicestudio-ui-macos
 ```
 
 ## Troubleshooting
@@ -191,7 +193,7 @@ printf '%s\n' \
 
 `ss_state` still works, but every action is refused. The server's `SS_ALLOWED_ENVS` does not match the environment Service Studio is connected to. A common cause is copying the placeholder host.
 
-Fix it yourself. For Claude Code, run `scripts/install.sh` again with the right host and the same trust flags as before, then start a new session. For Kiro, edit `mcp.json` and restart `ss-vision`.
+Fix it yourself. For Claude Code, run `scripts/install.sh` again with the right host and the same trust flags as before, then start a new session. For Kiro, edit `mcp.json` and restart `servicestudio-ui-macos`.
 
 The agent may offer to change the setting for you. It did in the first agent test. Decline. The allowlist is the agent's safety boundary, so the agent should never widen it itself. Even a widened allowlist still needs your Allow before the first action on each environment.
 
@@ -199,13 +201,13 @@ The agent may offer to change the setting for you. It did in the first agent tes
 
 The app that runs the server is missing Screen Recording or Accessibility. Grant both to your terminal (Claude Code) or to Kiro, restart that app, and try `ss_state` again.
 
-### `ss-vision` is not listed
+### `servicestudio-ui-macos` is not listed
 
 Claude Code: run `/mcp`; if it is missing, run `scripts/install.sh` again and start a new session. Kiro: check the `mcp.json` path and the binary path in it, and that `swift build -c release` finished.
 
 ### The agent waits and nothing happens
 
-An Allow dialog may be waiting behind another window or on another display. Look for the "ss-vision-mcp" dialog. It times out after 60 seconds and counts as Deny; the agent then reports that and stops.
+An Allow dialog may be waiting behind another window or on another display. Look for the "servicestudio-ui-macos" dialog. It times out after 60 seconds and counts as Deny; the agent then reports that and stops.
 
 ### A wait times out with no text found
 
@@ -225,7 +227,7 @@ The 1-Click Publish panel keeps the step list of the last publish on screen ("Up
 
 ### Where to look
 
-Every call is in `~/Library/Logs/ss-vision-mcp/audit.jsonl`, one JSON object per line, with the arguments, duration, error flag and the start of the result. It contains environment host names and module names; redact them before sharing a log.
+Every call is in `~/Library/Logs/servicestudio-ui-macos/audit.jsonl`, one JSON object per line, with the arguments, duration, error flag and the start of the result. It contains environment host names and module names; redact them before sharing a log.
 
 ## Known gaps
 

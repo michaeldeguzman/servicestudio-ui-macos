@@ -2,16 +2,16 @@ import Foundation
 
 enum Log {
     static func info(_ s: String) {
-        FileHandle.standardError.write(("[ss-vision-mcp] " + s + "\n").data(using: .utf8)!)
+        FileHandle.standardError.write(("[servicestudio-ui-macos] " + s + "\n").data(using: .utf8)!)
     }
 }
 
 /// Append-only record of every tool call: what was asked, what the screen showed, what was done.
-/// ~/Library/Logs/ss-vision-mcp/audit.jsonl
+/// ~/Library/Logs/servicestudio-ui-macos/audit.jsonl
 enum Audit {
     static let url: URL = {
         let dir = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Logs/ss-vision-mcp", isDirectory: true)
+            .appendingPathComponent("Library/Logs/servicestudio-ui-macos", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent("audit.jsonl")
     }()

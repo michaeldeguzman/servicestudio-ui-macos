@@ -43,7 +43,7 @@ final class Tools {
     }
 
     static let instructions = """
-    ss-vision-mcp drives the OutSystems Service Studio 11 UI on macOS by reading the screen with on-device OCR. \
+    servicestudio-ui-macos drives the OutSystems Service Studio 11 UI on macOS by reading the screen with on-device OCR. \
     Use it only for what the Service Studio MCP server (servicestudio-mcp-oml) cannot do: connect, open modules from \
     the environment, Manage Dependencies, create apps and modules, switch and close tabs. Switch module tabs with \
     ss_switch_tab, never by clicking tab text. Read and change the model, validate \

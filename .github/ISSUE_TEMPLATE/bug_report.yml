@@ -1,5 +1,5 @@
 name: Bug report
-description: Something ss-vision-mcp did wrong or could not do
+description: Something servicestudio-ui-macos did wrong or could not do
 labels: [bug]
 body:
   - type: markdown
@@ -9,7 +9,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: ss-vision-mcp version
+      label: servicestudio-ui-macos version
       placeholder: "0.1.23 (serverInfo.version, or Server.swift)"
     validations:
       required: true
@@ -43,5 +43,5 @@ body:
     id: audit
     attributes:
       label: Audit log lines
-      description: From ~/Library/Logs/ss-vision-mcp/audit.jsonl, redacted.
+      description: From ~/Library/Logs/servicestudio-ui-macos/audit.jsonl, redacted.
       render: json
