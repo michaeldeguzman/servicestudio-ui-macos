@@ -12,8 +12,15 @@ enum Audit {
     static let url: URL = {
         let dir = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Logs/servicestudio-ui-macos", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir.appendingPathComponent("audit.jsonl")
+        // Owner only: the log names environments and modules.
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true,
+                                                 attributes: [.posixPermissions: 0o700])
+        try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path)
+        let file = dir.appendingPathComponent("audit.jsonl")
+        if FileManager.default.fileExists(atPath: file.path) {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        }
+        return file
     }()
     static let formatter = ISO8601DateFormatter()
 
@@ -28,7 +35,7 @@ enum Audit {
             h.write(line)
             try? h.close()
         } else {
-            try? line.write(to: url)
+            FileManager.default.createFile(atPath: url.path, contents: line, attributes: [.posixPermissions: 0o600])
         }
     }
 }

@@ -194,6 +194,26 @@ final class Tools {
         return app
     }
 
+    /// The safety checks need the environment tab. A busy Service Studio can time out the accessibility
+    /// walk; read again with more time before deciding. Guards refuses if the tab is still missing.
+    private func authorise(_ app: NSRunningApplication, allowNoEnvironment: Bool = false) -> String? {
+        var tabs = SS.tabs(app)
+        if !tabs.contains(where: { $0.kind == .environment }) { tabs = SS.tabs(app, deadline: 4) }
+        return Guards.authorise(tabs, allowNoEnvironment: allowNoEnvironment)
+    }
+
+    /// Every click, key and paste goes through here first. Input is posted system-wide, so Service Studio
+    /// must be the frontmost app, and for a click its window must be the one on top at the point.
+    private func guardInput(_ app: NSRunningApplication, at p: CGPoint? = nil) throws {
+        guard SS.ensureFront(app) else {
+            let front = NSWorkspace.shared.frontmostApplication?.localizedName ?? "another app"
+            throw ToolError("Refused: Service Studio is not the frontmost app (\(front) is), so nothing was sent. Ask the user to bring Service Studio forward, then try again.")
+        }
+        if let p, let other = SS.coveringApp(p, app) {
+            throw ToolError("Refused: \(other) has a window over that point, so the click would not reach Service Studio. Nothing was clicked.")
+        }
+    }
+
     private func observe(_ scopeArg: String?, retryBlank: Bool = true) async throws -> Observation {
         let app = try requireApp()
         SS.activate(app)
@@ -283,7 +303,8 @@ final class Tools {
         }
         out["busy"] = !obs.busy.isEmpty
         if !obs.busy.isEmpty { out["busy_text"] = obs.busy }
-        if let reason = Guards.checkEnvironment(tabs) { out["actions_blocked"] = reason }
+        // No environment tab at all reads as not connected here (connected: false); actions still refuse it.
+        if let reason = Guards.checkEnvironment(tabs, allowNoEnvironment: true) { out["actions_blocked"] = reason }
         else if !Guards.isApproved(tabs) {
             out["session_approval"] = Guards.environmentTrusted(Guards.currentHost(tabs))
                 ? "not needed: trusted environment (SS_TRUSTED_ENVS)"
@@ -322,7 +343,8 @@ final class Tools {
         guard let text = a["text"] as? String, !text.isEmpty else { throw ToolError("text is required") }
         let dry = (a["dry_run"] as? Bool) == true
         let app = try requireApp()
-        if !dry, let reason = Guards.authorise(SS.tabs(app)) { throw ToolError(reason) }
+        let connectClick = Match.norm(text).hasPrefix("connect to")
+        if !dry, let reason = authorise(app, allowNoEnvironment: connectClick) { throw ToolError(reason) }
 
         let obs = try await observe(a["scope"] as? String)
         if obs.scope == "dialog" && Guards.isMCPApproval(obs.elements) {
@@ -345,6 +367,7 @@ final class Tools {
             var out: [String: Any] = ["target": ["text": tab.label, "kind": tab.kind.rawValue] as [String: Any],
                                       "match": "module_tab", "x": round1(p.x), "y": round1(p.y)]
             if dry { Input.move(p); out["dry_run"] = true; return Tools.jsonResult(out) }
+            try guardInput(app, at: p)
             Input.click(p)
             out["clicked"] = true
             out["next"] = "Check with ss_state that this tab is now active, or use ss_switch_tab, which checks it for you."
@@ -371,6 +394,7 @@ final class Tools {
             var out: [String: Any] = ["target": ["text": tab.label, "kind": tab.kind.rawValue] as [String: Any],
                                       "match": "tab", "x": round1(p.x), "y": round1(p.y)]
             if dry { Input.move(p); out["dry_run"] = true; return Tools.jsonResult(out) }
+            try guardInput(app, at: p)
             Input.click(p)
             out["clicked"] = true
             return Tools.jsonResult(out)
@@ -391,11 +415,30 @@ final class Tools {
         }
         let ox = CGFloat((a["offset_x"] as? NSNumber)?.doubleValue ?? 0)
         let oy = CGFloat((a["offset_y"] as? NSNumber)?.doubleValue ?? 0)
+        let maxOffset: CGFloat = 150
+        guard abs(ox) <= maxOffset, abs(oy) <= maxOffset else {
+            throw ToolError("Refused: offset_x and offset_y must each be within \(Int(maxOffset)) points of the text.")
+        }
         let p = CGPoint(x: e.frame.midX + ox, y: e.frame.midY + oy)
         guard SS.contains(p, in: obs.wins) else { throw ToolError("Refused: that point is outside Service Studio's windows.") }
+        if obs.scope == "dialog", let d = obs.dialog, !d.frame.contains(p) {
+            throw ToolError("Refused: with scope dialog the click must land inside the dialog.")
+        }
+        // The confirmation rules apply to what is clicked, not only to the text named. Until 0.2.1 an offset
+        // from a harmless label could land on Publish or Merge with no Allow dialog. With an offset, a guarded
+        // label at or next to the point takes the place of the named text in the checks below.
+        var guardEl = e
+        var offsetTarget: String? = nil
+        if ox != 0 || oy != 0, let risky = obs.elements.first(where: {
+            $0.frame.insetBy(dx: -24, dy: -12).contains(p) && Guards.needsConfirmation($0.text)
+        }) {
+            guardEl = risky
+            if risky.text != e.text { offsetTarget = risky.text }
+        }
 
         var out: [String: Any] = ["target": e.json, "match": quality.rawValue, "x": round1(p.x), "y": round1(p.y)]
         if hits.count > 1 { out["other_matches"] = hits.dropFirst().prefix(5).map { $0.0.text } }
+        if let offsetTarget { out["offset_lands_on"] = offsetTarget }
 
         if dry {
             Input.move(p)
@@ -404,6 +447,7 @@ final class Tools {
         }
         if (a["button"] as? String) == "right" {
             // A right-click only opens a context menu; the item clicked next goes through the usual checks.
+            try guardInput(app, at: p)
             Input.rightClick(p)
             lastClickFrame = e.frame
             out["clicked"] = true
@@ -415,32 +459,32 @@ final class Tools {
         // Save in the "Save Module" panel writes a local .oml file (Downloads by default). Always ask,
         // whatever SS_TRUSTED_ACTIONS says.
         let savesLocalFile = (obs.dialog?.title ?? "").lowercased().contains("save module")
-            && Match.norm(e.text) == "save"
+            && Match.norm(guardEl.text) == "save"
         if savesLocalFile {
             let host = clickHost ?? "unknown environment"
-            guard Guards.confirm("An agent wants to click 'Save' in Service Studio's Save Module panel on \(host). This writes a local .oml file on this Mac. Allow?") else {
+            guard Guards.confirm("An agent wants to click 'Save' in Service Studio's Save Module panel on \(Guards.quoted(host)). This writes a local .oml file on this Mac. Allow?") else {
                 throw ToolError("Not clicked: the person at the Mac did not allow saving a local .oml file.")
             }
             out["confirmed_by_user"] = true
             SS.activate(app)
             usleep(300_000)
-        } else if Guards.needsConfirmation(e.text), Guards.actionTrusted(e.text, host: clickHost) {
+        } else if Guards.needsConfirmation(guardEl.text), Guards.actionTrusted(guardEl.text, host: clickHost) {
             out["confirmation_skipped"] = "trusted action on \(clickHost ?? "") (SS_TRUSTED_ACTIONS)"
-            Log.info("per-click dialog skipped for '\(e.text)' on \(clickHost ?? "") (SS_TRUSTED_ACTIONS)")
-        } else if Guards.needsConfirmation(e.text), Tools.isReplaceSheet(obs.elements), e.text.trimmingCharacters(in: .whitespaces).lowercased() == "replace" {
+            Log.info("per-click dialog skipped for '\(Guards.quoted(guardEl.text))' on \(clickHost ?? "") (SS_TRUSTED_ACTIONS)")
+        } else if Guards.needsConfirmation(guardEl.text), Tools.isReplaceSheet(obs.elements), guardEl.text.trimmingCharacters(in: .whitespaces).lowercased() == "replace" {
             // Always asks, whatever SS_TRUSTED_ACTIONS says ("replace" is not a trustable label).
             let file = Tools.existingFileName(obs.elements) ?? "the file"
-            guard Guards.confirm("An agent wants to click 'Replace' to overwrite \(file) on this Mac. Allow?") else {
+            guard Guards.confirm("An agent wants to click 'Replace' to overwrite \(Guards.quoted(file)) on this Mac. Allow?") else {
                 throw ToolError("Not clicked: the person at the Mac did not allow overwriting \(file).")
             }
             out["confirmed_by_user"] = true
             out["local_file_overwritten"] = file
             SS.activate(app)
             usleep(300_000)
-        } else if Guards.needsConfirmation(e.text) {
+        } else if Guards.needsConfirmation(guardEl.text) {
             let host = clickHost ?? "unknown environment"
-            guard Guards.confirm("An agent wants to click '\(e.text)' in Service Studio on \(host). Allow?") else {
-                throw ToolError("Not clicked: the person at the Mac did not allow '\(e.text)'.")
+            guard Guards.confirm("An agent wants to click '\(Guards.quoted(guardEl.text))' in Service Studio on \(Guards.quoted(host)). Allow?") else {
+                throw ToolError("Not clicked: the person at the Mac did not allow '\(Guards.quoted(guardEl.text))'.")
             }
             out["confirmed_by_user"] = true
             SS.activate(app)
@@ -452,6 +496,7 @@ final class Tools {
         case "shift": modifier = .maskShift
         default: modifier = []
         }
+        try guardInput(app, at: p)
         Input.click(p, double: (a["double"] as? Bool) == true, flags: modifier)
         if !modifier.isEmpty { out["modifier"] = a["modifier"] as? String }
         lastClickFrame = e.frame
@@ -506,12 +551,13 @@ final class Tools {
     private func typeText(_ a: [String: Any]) throws -> [String: Any] {
         guard let text = a["text"] as? String else { throw ToolError("text is required") }
         let app = try requireApp()
-        if let reason = Guards.authorise(SS.tabs(app)) { throw ToolError(reason) }
-        SS.activate(app)
+        if let reason = authorise(app) { throw ToolError(reason) }
+        try guardInput(app)
         if (a["clear"] as? Bool) == true {
             Input.key(0, .maskCommand)
             usleep(100_000)
         }
+        try guardInput(app)
         Input.paste(text)
         let currentDialog = SS.dialog(SS.windows(app))?.id
         if currentDialog != typedFieldsWindow { typedFields = []; typedFieldsWindow = currentDialog }
@@ -522,6 +568,7 @@ final class Tools {
         }
         if (a["submit"] as? Bool) == true {
             usleep(150_000)
+            try guardInput(app)
             Input.key(36)
         }
         return Tools.jsonResult(["typed_chars": text.count, "clipboard_restored": true])
@@ -534,8 +581,8 @@ final class Tools {
             throw ToolError("Refused: '\(combo)' is not an allowed key. Allowed: \(Input.allowedKeys.keys.sorted().joined(separator: ", ")).")
         }
         let app = try requireApp()
-        if let reason = Guards.authorise(SS.tabs(app)) { throw ToolError(reason) }
-        SS.activate(app)
+        if let reason = authorise(app) { throw ToolError(reason) }
+        try guardInput(app)
         Input.key(keyDef.0, keyDef.1)
         return Tools.jsonResult(["pressed": combo])
     }
@@ -604,7 +651,7 @@ final class Tools {
         let want = (a["want"] as? String).flatMap { BoxState(rawValue: $0) }
         let index = (a["index"] as? NSNumber)?.intValue ?? 0
         let app = try requireApp()
-        if want != nil, let reason = Guards.authorise(SS.tabs(app)) { throw ToolError(reason) }
+        if want != nil, let reason = authorise(app) { throw ToolError(reason) }
 
         let obs = try await observe(a["scope"] as? String)
         let hits = Match.find(candidates(obs.elements), text)
@@ -624,6 +671,7 @@ final class Tools {
         }
         guard SS.contains(box.center, in: obs.wins) else { throw ToolError("Refused: checkbox is outside Service Studio's windows.") }
         if !obs.busy.isEmpty { throw ToolError("Service Studio is busy. Call ss_wait_for with until: idle first.") }
+        try guardInput(app, at: box.center)
         Input.click(box.center)
         try await Task.sleep(nanoseconds: 500_000_000)
         let obs2 = try await observe(a["scope"] as? String)
@@ -658,7 +706,7 @@ final class Tools {
         guard let module = a["module"] as? String, !module.isEmpty else { throw ToolError("module is required") }
         let dry = (a["dry_run"] as? Bool) == true
         let app = try requireApp()
-        if !dry, let reason = Guards.authorise(SS.tabs(app)) { throw ToolError(reason) }
+        if !dry, let reason = authorise(app) { throw ToolError(reason) }
 
         var obs = try await observe("window")
         if obs.dialog != nil { throw ToolError("A dialog is open. Close or answer it before closing a tab.") }
@@ -713,6 +761,7 @@ final class Tools {
             out["dry_run"] = true
             return Tools.jsonResult(out)
         }
+        try guardInput(app, at: p)
         Input.click(p)
 
         // Watch for up to 8 s: either the tab disappears or a prompt appears.
@@ -778,7 +827,7 @@ final class Tools {
         let module = Tools.moduleName(raw)
         let want = Match.norm(module)
         let app = try requireApp()
-        if let reason = Guards.authorise(SS.tabs(app)) { throw ToolError(reason) }
+        if let reason = authorise(app) { throw ToolError(reason) }
         SS.activate(app)
         let wins = SS.windows(app)
         if SS.dialog(wins) != nil { throw ToolError("A dialog is open. Close or answer it before switching tabs.") }
@@ -797,6 +846,7 @@ final class Tools {
         guard tab.frame.width > 0 else { throw ToolError("Found the tab '\(tab.label)' but accessibility gives no position for it. Call ss_state.") }
         let p = CGPoint(x: tab.frame.minX + min(60, tab.frame.width / 3), y: tab.frame.midY)
         guard SS.contains(p, in: wins) else { throw ToolError("Refused: that tab is outside Service Studio's windows.") }
+        try guardInput(app, at: p)
         Input.click(p)
         var out: [String: Any] = ["module": module, "tab": tab.label, "clicked": true, "x": round1(p.x), "y": round1(p.y)]
         let t0 = Date()
@@ -839,7 +889,7 @@ final class Tools {
         let list = (a["list"] as? Bool) == true
         let path = (a["path"] as? String) ?? ""
         if !list && path.isEmpty { throw ToolError("Give path, or list: true") }
-        if !list, let reason = Guards.authorise(SS.tabs(app)) { throw ToolError(reason) }
+        if !list, let reason = authorise(app) { throw ToolError(reason) }
 
         // Window menus only exist while Service Studio's window is key.
         SS.activate(app, force: true)
@@ -885,7 +935,7 @@ final class Tools {
         if let k = item.shortcut { out["shortcut"] = k }
         if policy.confirm {
             let host = Guards.currentHost(SS.tabs(app)) ?? "unknown environment"
-            guard Guards.confirm("An agent wants to use '\(item.pathString)' in Service Studio on \(host). Allow?") else {
+            guard Guards.confirm("An agent wants to use '\(Guards.quoted(item.pathString))' in Service Studio on \(Guards.quoted(host)). Allow?") else {
                 throw ToolError("Not done: the person at the Mac did not allow '\(item.pathString)'.")
             }
             out["confirmed_by_user"] = true

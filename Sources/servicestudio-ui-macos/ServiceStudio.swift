@@ -68,6 +68,44 @@ enum SS {
         wins.contains { $0.frame.contains(p) }
     }
 
+    /// Clicks and keys are posted system-wide, so they reach whatever app is in front. Bring Service Studio
+    /// forward and wait until macOS reports it frontmost; false if it never gets there (macOS can refuse
+    /// an activation request). Added in 0.2.1: before that, input was sent without this check.
+    static func ensureFront(_ app: NSRunningApplication, timeout: TimeInterval = 1.5) -> Bool {
+        if NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier { return true }
+        app.activate(options: [])
+        let t0 = Date()
+        while Date().timeIntervalSince(t0) < timeout {
+            usleep(100_000)
+            if NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier { return true }
+        }
+        return false
+    }
+
+    /// The app whose window is topmost at `p`, if it is not Service Studio; nil when a click there reaches
+    /// Service Studio. `contains` only checks geometry, so a window of another app (or an Allow dialog)
+    /// lying over Service Studio would otherwise take the click.
+    static func coveringApp(_ p: CGPoint, _ app: NSRunningApplication) -> String? {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+                as? [[String: Any]] else { return "an unknown window" }
+        for w in list {  // front to back
+            guard let b = w[kCGWindowBounds as String] as? NSDictionary,
+                  let frame = CGRect(dictionaryRepresentation: b as CFDictionary), frame.contains(p) else { continue }
+            if let alpha = (w[kCGWindowAlpha as String] as? NSNumber)?.doubleValue, alpha < 0.05 { continue }
+            // Only ordinary and floating windows (below the Dock's level, 20) can cover Service Studio. The
+            // Dock keeps a full-screen window at layer 20 that clicks pass through, and the menu bar and
+            // Service Studio's own context menus sit higher; counting them refused every click (12 Dec 2026).
+            // A floating window such as a Stickies note set to Float on Top is layer 3 and still counts.
+            let layer = (w[kCGWindowLayer as String] as? NSNumber)?.intValue ?? 0
+            if layer >= 20 { continue }
+            let owner = w[kCGWindowOwnerName as String] as? String ?? "an unknown app"
+            if owner == "Window Server" { continue }
+            if (w[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == app.processIdentifier { return nil }
+            return owner
+        }
+        return "no window"
+    }
+
     // MARK: Accessibility: tab names are the one part of the UI that AX exposes reliably.
 
     /// Tabs only live in the strip at the top of the main window, so the walk skips the large

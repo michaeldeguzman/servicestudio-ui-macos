@@ -4,7 +4,7 @@
 
 An MCP server that lets coding agents drive the **OutSystems Service Studio 11** UI on **macOS**, for the steps the official Service Studio MCP server cannot do: connecting to an environment, opening modules from the environment, Manage Dependencies, creating applications and modules, and closing tabs. Once a module is open, the agent hands over to the Service Studio MCP for reading, editing and publishing.
 
-Status: **0.2.0, early stage.** Built against Service Studio 11.55.100 and tested end to end with Kiro on 10 and 11 Dec 2026. Named ss-vision-mcp before 0.2.0; see [CHANGELOG.md](CHANGELOG.md) for moving an existing install.
+Status: **0.2.1, early stage.** Built against Service Studio 11.55.100 and tested end to end with Kiro on 10 and 11 Dec 2026. 0.2.1 closes the gaps found in a security review; see the CHANGELOG. Named ss-vision-mcp before 0.2.0; see [CHANGELOG.md](CHANGELOG.md) for moving an existing install.
 
 The repo holds two parts with the same name: the MCP server (the `ss_*` tools) and the skill in `skill/servicestudio-ui-macos` that tells the agent how to use them.
 
@@ -35,11 +35,13 @@ Service Studio on macOS is an Avalonia app whose start page, dialogs and module 
 
 ## Safety, enforced in code
 
-- **Environment allowlist.** Actions only run when Service Studio is connected to a host in `SS_ALLOWED_ENVS`. With it unset, the server is read-only.
+- **Environment allowlist.** Actions only run when Service Studio is connected to a host in `SS_ALLOWED_ENVS`. With it unset, the server is read-only. If the environment tab cannot be read, actions are refused (only "Connect to environment" is allowed before Service Studio connects).
 - **Per-session approval.** The first action on an environment in each server session shows a macOS dialog asking the person at the Mac to allow it. An agent that edits its own configuration still cannot act without that Allow. On a host in `SS_TRUSTED_ENVS` this one dialog is skipped (see Trust settings).
 - **Human confirmation.** Clicks on Create App, Create Module, Publish, Merge, Don't Save, Delete, Remove, Overwrite or Discard, and the risky menu items, show a macOS dialog. Nothing happens unless the person at the Mac presses Allow within 60 seconds. On a host in `SS_TRUSTED_ACTIONS`, Create App, Create Module and Don't Save are clicked without it. Everything else always asks, including Save in a "Save Module" panel, which writes a local `.oml` file, Replace on a file-exists sheet, which overwrites one, and Refresh all in Manage Dependencies.
-- **The agent cannot press Allow through the server.** The server only clicks inside Service Studio windows, so it cannot reach its own dialogs.
-- **Service Studio only.** Keys come from a fixed list; Cmd+Q (Quit on macOS) and Cmd+W are refused.
+- **The agent cannot press Allow through the server.** The server only clicks inside Service Studio windows, and only where a Service Studio window is on top, so it cannot reach its own dialogs or another app's window.
+- **Input reaches Service Studio only.** Clicks, keys and pastes are sent only while Service Studio is the frontmost app; otherwise the call is refused and nothing is sent.
+- **The checks follow the click.** A click offset (at most 150 points) that lands on or next to a guarded button such as Publish gets that button's Allow dialog, whatever text was named.
+- **Fixed keys.** Keys come from a fixed list; Cmd+Q (Quit on macOS) and Cmd+W are refused.
 - **No self-approval.** The server refuses to act inside Service Studio's MCP session approval prompt.
 - **No busy clicks.** Clicks are refused while a progress message is on screen.
 - **No credentials.** The agent never signs in. You choose the environment and type your credentials yourself.
@@ -133,7 +135,7 @@ If the workspace is shared or used as a template, keep the host names and trust 
 
 ## Trust settings
 
-Three environment variables control what asks. All three take comma-separated host names. Matching is by substring, so a short value such as `dev` would match every host that contains it. **Use full host names.**
+Three environment variables control what asks. All three take comma-separated host names. A value matches that exact host or its subdomains, so `acme-dev.outsystemscloud.com` never matches `xacme-dev.outsystemscloud.com`. Until 0.2.1 matching was by substring. **Use full host names.**
 
 | Variable | What it does | Turn it off |
 |---|---|---|

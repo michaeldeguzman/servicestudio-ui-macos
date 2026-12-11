@@ -13,24 +13,39 @@ enum Guards {
     static let trustedEnvironments: [String] = (ProcessInfo.processInfo.environment["SS_TRUSTED_ENVS"] ?? "")
         .split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty }
 
+    /// A host matches a configured name exactly, or as a subdomain of it ("acme-dev.outsystemscloud.com"
+    /// matches only that host). Until 0.2.1 this was a substring match, which let a look-alike host
+    /// such as "xacme-dev.outsystemscloud.com" through.
+    static func hostMatches(_ host: String, _ pattern: String) -> Bool {
+        let h = host.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !h.isEmpty, !pattern.isEmpty else { return false }
+        return h == pattern || h.hasSuffix("." + pattern)
+    }
+
     static func environmentTrusted(_ host: String?) -> Bool {
         guard let host = host?.lowercased(), !host.isEmpty, environmentAllowed(host) else { return false }
-        return trustedEnvironments.contains { host.contains($0) }
+        return trustedEnvironments.contains { hostMatches(host, $0) }
     }
 
     static func environmentAllowed(_ host: String?) -> Bool {
         guard let host = host?.lowercased(), !host.isEmpty else { return false }
-        return allowedEnvironments.contains { host.contains($0) }
+        return allowedEnvironments.contains { hostMatches(host, $0) }
     }
 
     /// Refuse actions unless Service Studio is connected to an allowed environment.
-    /// While not connected, actions are allowed so the agent can reach the Connect screen;
-    /// credentials are always typed by the user.
-    static func checkEnvironment(_ tabs: [Tab]) -> String? {
+    /// While the environment tab says "not connected", actions are allowed so the agent can reach the
+    /// Connect screen; credentials are always typed by the user. When no environment tab can be read at
+    /// all (accessibility can time out while Service Studio is busy), refuse: until 0.2.1 that case
+    /// skipped both the allowlist and the session approval. `allowNoEnvironment` lets one click on
+    /// "Connect to environment" through, for a Service Studio that has not connected yet.
+    static func checkEnvironment(_ tabs: [Tab], allowNoEnvironment: Bool = false) -> String? {
         if allowedEnvironments.isEmpty {
             return "Actions are disabled: SS_ALLOWED_ENVS is not set. Add the allowed environment host to the server's configuration."
         }
-        guard let env = tabs.first(where: { $0.kind == .environment }) else { return nil }
+        guard let env = tabs.first(where: { $0.kind == .environment }) else {
+            if allowNoEnvironment { return nil }
+            return "Refused: could not read Service Studio's environment tab, so the allowlist cannot be checked. Call ss_state and try again. If Service Studio is not connected yet, use ss_click_text \"Connect to environment\" and let the user sign in."
+        }
         if env.label.localizedCaseInsensitiveContains("not connected") { return nil }
         let host = SS.parseEnvironment(env.label)?.host ?? env.label
         if environmentAllowed(host) { return nil }
@@ -54,8 +69,8 @@ enum Guards {
     }
 
     /// Use before every action: allowlist check, then a one-time Allow per environment per session.
-    static func authorise(_ tabs: [Tab]) -> String? {
-        if let reason = checkEnvironment(tabs) { return reason }
+    static func authorise(_ tabs: [Tab], allowNoEnvironment: Bool = false) -> String? {
+        if let reason = checkEnvironment(tabs, allowNoEnvironment: allowNoEnvironment) { return reason }
         guard let host = currentHost(tabs), !approvedHosts.contains(host) else { return nil }
         if environmentTrusted(host) {
             approvedHosts.insert(host)
@@ -90,7 +105,7 @@ enum Guards {
     /// text is one of the trustable ones.
     static func actionTrusted(_ text: String, host: String?) -> Bool {
         guard let host = host?.lowercased(), !host.isEmpty, environmentAllowed(host),
-              trustedActionHosts.contains(where: { host.contains($0) }) else { return false }
+              trustedActionHosts.contains(where: { hostMatches(host, $0) }) else { return false }
         let t = Match.norm(text).replacingOccurrences(of: "\u{2019}", with: "'")
         let hits = confirmLabels.filter { t.contains(Match.norm($0)) }
         return !hits.isEmpty && hits.allSatisfy { trustableLabels.contains($0) }
@@ -117,9 +132,20 @@ enum Guards {
         return (false, confirmMenu.contains(where: { p.contains($0) }))
     }
 
+    /// Screen text, menu paths and file names quoted in an Allow dialog: one line, at most 60 characters,
+    /// so text shown inside Service Studio cannot add its own wording to the question.
+    static func quoted(_ s: String, max: Int = 60) -> String {
+        let oneLine = String(s.unicodeScalars.map { (u: Unicode.Scalar) -> Character in
+            CharacterSet.controlCharacters.contains(u) ? " " : Character(u)
+        })
+            .split(separator: " ", omittingEmptySubsequences: true).joined(separator: " ")
+        return oneLine.count > max ? String(oneLine.prefix(max)) + "..." : oneLine
+    }
+
     /// Ask the person at the Mac. Returns true only on an explicit Allow within 60 seconds.
     static func confirm(_ question: String) -> Bool {
-        let escaped = question.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+        let clean = quoted(question, max: 400)
+        let escaped = clean.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
         let script = """
         display dialog "\(escaped)" with title "servicestudio-ui-macos" buttons {"Deny", "Allow"} default button "Deny" cancel button "Deny" with icon caution giving up after 60
         """

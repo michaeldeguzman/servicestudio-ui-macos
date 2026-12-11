@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.1 (12 Dec 2026)
+
+Security fixes from a review of 0.2.0. Nothing changes for normal use, but some calls that went through before are now refused.
+
+- A click offset could land on a guarded button with no Allow dialog: naming a harmless label such as "Cancel" with an offset onto Publish clicked Publish. Offsets are now limited to 150 points, and a guarded label at or next to the final point gets its Allow dialog. With `scope: dialog` the point must be inside the dialog. The result names the button in `offset_lands_on`.
+- Clicks, keys and pastes were posted system-wide without checking that Service Studio was in front, so they could reach another app, for example `ss_type` with `submit: true` into a terminal. Every input now waits until Service Studio is the frontmost app and refuses otherwise. A click is also refused when another app's window covers the point. Only ordinary and floating windows count: the Dock's full-screen window, the menu bar and Service Studio's own menus do not.
+- When the environment tab could not be read (accessibility can time out while Service Studio is busy), actions ran without the allowlist check or the session Allow. The server now reads again with more time and refuses if the tab is still missing. "Connect to environment" stays allowed so a Service Studio that has not connected can still be connected. `ss_state` reports `connected: false` in that case.
+- Host names in `SS_ALLOWED_ENVS`, `SS_TRUSTED_ENVS` and `SS_TRUSTED_ACTIONS` matched as substrings. They now match the exact host or its subdomains.
+- Text quoted in an Allow dialog (screen text, menu paths, file names) is kept to one line and 60 characters, so text inside Service Studio cannot add its own wording to the question.
+- The audit log folder and file are now readable by your user only.
+
 ## 0.2.0 (11 Dec 2026)
 
 Renamed from ss-vision-mcp to servicestudio-ui-macos, the name the skill already had. No behaviour change; the tool names (`ss_*`) and the `SS_*` variables stay the same.

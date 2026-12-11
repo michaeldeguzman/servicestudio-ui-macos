@@ -2,7 +2,7 @@ import Foundation
 
 /// Minimal MCP server: initialize, ping, tools/list, tools/call. No dependencies.
 final class Server {
-    static let version = "0.2.0"
+    static let version = "0.2.1"
     let tools = Tools()
 
     func handle(_ line: String) async {

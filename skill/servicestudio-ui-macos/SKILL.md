@@ -5,7 +5,7 @@ description: Drive the OutSystems Service Studio 11 UI on macOS through the serv
 
 # Service Studio UI driver (macOS)
 
-Skill version 0.2.0, for the servicestudio-ui-macos server 0.2.0 (named ss-vision-mcp before 0.2.0). The master copy lives in the servicestudio-ui-macos repo (`skill/servicestudio-ui-macos`); other copies are taken from it.
+Skill version 0.2.1, for the servicestudio-ui-macos server 0.2.1 (named ss-vision-mcp before 0.2.0). The master copy lives in the servicestudio-ui-macos repo (`skill/servicestudio-ui-macos`); other copies are taken from it.
 
 ## Principles
 
@@ -25,7 +25,10 @@ Skill version 0.2.0, for the servicestudio-ui-macos server 0.2.0 (named ss-visio
 
 - It only acts when Service Studio is connected to an environment listed in `SS_ALLOWED_ENVS`. If `ss_state` shows `actions_blocked`, tell the user and stop. **Never offer to change `SS_ALLOWED_ENVS` or the MCP configuration yourself**: it is the user's safety boundary for you.
 - The first action on an environment in each session shows a system dialog on the Mac. If `ss_state` shows `session_approval` pending, tell the user to expect it.
-- It only clicks inside Service Studio windows and only sends allowed keys. Cmd+Q quits Service Studio on macOS, so it is refused.
+- It only clicks inside Service Studio windows, only where Service Studio's window is on top, and only sends allowed keys. Cmd+Q quits Service Studio on macOS, so it is refused.
+- It sends nothing unless Service Studio is the frontmost app. If a call is refused because another app is in front, tell the user and ask them to bring Service Studio forward. Do not retry in a loop.
+- If it cannot read the environment tab, every action except `ss_click_text "Connect to environment"` is refused. Call `ss_state` and try again; if it keeps failing, tell the user.
+- Offsets (`offset_x`, `offset_y`) are limited to 150 points. An offset that lands on or next to a guarded button gets that button's Allow dialog, and the result names it in `offset_lands_on`. Use offsets only for icons next to a label, never to reach a different button.
 - Clicks on Create App, Create Module, Publish, Merge, Don't Save, Delete or Remove open a system dialog on the Mac. The person must press Allow. If they deny it or do not answer in 60 seconds, report that and stop. On an environment in `SS_TRUSTED_ACTIONS`, Create App, Create Module and Don't Save are clicked without the dialog and the result says `confirmation_skipped`; you still need the user's yes in chat first. Publish, Merge, Delete and Remove always ask.
 - Save in a "Save Module" panel always opens the Allow dialog too, even on environments in `SS_TRUSTED_ACTIONS`, because it writes a local `.oml` file on the Mac. The result says `local_file_saved: true` only once the panel has closed; if a file with that name exists, it says `replace_prompt: true` instead and nothing is written yet.
 - Replace on the "already exists" sheet overwrites a local file and always opens the Allow dialog. So does Refresh all in Manage Dependencies.
