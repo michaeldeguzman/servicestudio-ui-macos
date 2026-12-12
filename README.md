@@ -2,7 +2,7 @@
 
 [![Build](https://github.com/michaeldeguzman/servicestudio-ui-macos/actions/workflows/build.yml/badge.svg)](https://github.com/michaeldeguzman/servicestudio-ui-macos/actions/workflows/build.yml)
 
-An MCP server that lets coding agents drive the **OutSystems Service Studio 11** UI on **macOS**, for the steps the official Service Studio MCP server cannot do: connecting to an environment, opening modules from the environment, Manage Dependencies, creating applications and modules, and closing tabs. Once a module is open, the agent hands over to the Service Studio MCP for reading, editing and publishing.
+An MCP server that lets coding agents drive the **OutSystems Service Studio 11** UI on **macOS**, for the steps the official Service Studio MCP server does not cover, such as Manage Dependencies, creating applications and modules, and connecting to an environment. Where the Service Studio MCP covers a step, the agent uses it instead. See [What it adds to the Service Studio MCP](#what-it-adds-to-the-service-studio-mcp).
 
 Status: **0.2.1, early stage.** Built against Service Studio 11.55.100 and tested end to end with Kiro on 10 and 11 Dec 2026. 0.2.1 closes the gaps found in a security review; see the CHANGELOG. Named ss-vision-mcp before 0.2.0; see [CHANGELOG.md](CHANGELOG.md) for moving an existing install.
 
@@ -10,12 +10,31 @@ The repo holds two parts with the same name: the MCP server (the `ss_*` tools) a
 
 It works with Claude Code and Kiro.
 
+## What it adds to the Service Studio MCP
+
+Checked on 12 Dec 2026 against the Service Studio MCP tool list in Kiro, on Service Studio 11.55.100. OutSystems keeps adding tools, so check your own tool list. When the MCP covers a step, use the MCP.
+
+**Only this tool:**
+
+- Connect to an environment. The tool clicks "Connect to environment"; you choose the environment and sign in yourself.
+- Add or remove dependencies in Manage Dependencies. The MCP's `omlRefreshReferences` only refreshes references a module already has.
+- Remove Unused Dependencies.
+- Create applications and modules.
+- Show an element in the editor (Cmd+F, then open it).
+- Close a tab you opened by hand, including the Save or Don't Save prompt.
+- Read UI state: the active tab, whether it is unsaved, and which dialog is open.
+- Menu commands such as Export > Save and Compare and Merge with Published Version, each behind the Allow dialog where it changes something.
+
+**Only the Service Studio MCP:** reading the model, editing it (`applyModelApiCode` in an edit session, then `omlMerge`), validation messages and queries.
+
+**Both, use the MCP:** opening modules (`searchApps` and `openModule`, Service Studio 11.55.99 and later), refreshing references (`omlRefreshReferences`) and publishing (`omlPublish`, subject to the MCP's write permissions in Service Studio).
+
 ## Why OCR
 
 Service Studio on macOS is an Avalonia app whose start page, dialogs and module editor are embedded Chromium views. macOS accessibility sees almost nothing inside them, only the window buttons, the tab names and the menu bar. So the server reads the screen with Apple's on-device Vision OCR and clicks by text, and uses accessibility for the tab names (module and environment), tab close buttons and the menus. Menu commands are pressed directly, which is the most reliable route where one exists.
 
 - No screenshots are sent to the model by default: tools return compact text with positions.
-- OCR runs on the Mac. Nothing leaves the machine.
+- OCR runs on the Mac. The screenshots stay there; only the recognised text goes to the agent, and it can include module and environment names.
 - Capture plus OCR takes about 0.3 to 0.4 seconds once warm. The first OCR after start takes about 20 seconds while Vision loads its model; the server warms it up at launch.
 
 ## Tools
@@ -233,6 +252,8 @@ Every call is in `~/Library/Logs/servicestudio-ui-macos/audit.jsonl`, one JSON o
 
 ## Known gaps
 
+- Confirmation is matched by button label. Some buttons that can change things (OK, Yes, Continue, Apply, the `delete` key in `ss_key`, Cut) do not show the Allow dialog.
+- Text read from the screen goes to the agent, so text in a module (a label, a comment) could try to instruct it. The Allow dialogs and allowlists are the defence; keep the agent on your own development environment.
 - Not tested yet: turning trust off again; `SS_TRUSTED_ACTIONS` for Create App and Create Module in Kiro (Don't Save was tested); pressing Deny on the Save Module dialog itself (Deny is proven on Refresh all and Replace).
 - Tested on Service Studio 11.55.100 only.
 - Context menus read well enough to click, but OCR garbles some entries (for example a Cyrillic "С" in Copy). The entity data view shows a limited number of rows; check data through an aggregate rather than the grid.
