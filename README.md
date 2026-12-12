@@ -4,7 +4,7 @@
 
 An MCP server that lets coding agents drive the **OutSystems Service Studio 11** UI on **macOS**, for the steps the official Service Studio MCP server does not cover, such as Manage Dependencies, creating applications and modules, and connecting to an environment. Where the Service Studio MCP covers a step, the agent uses it instead. See [What it adds to the Service Studio MCP](#what-it-adds-to-the-service-studio-mcp).
 
-Status: **0.2.1, early stage.** Built against Service Studio 11.55.100 and tested end to end with Kiro on 10 and 11 Dec 2026. 0.2.1 closes the gaps found in a security review; see the CHANGELOG. Named ss-vision-mcp before 0.2.0; see [CHANGELOG.md](CHANGELOG.md) for moving an existing install.
+Status: **0.2.1, early stage.** Built against Service Studio 11.55.100 and tested end to end with Kiro from 10 to 12 Dec 2026, and with Claude Code on 12 Dec. 0.2.1 closes the gaps found in a security review; see the CHANGELOG. Named ss-vision-mcp before 0.2.0; see [CHANGELOG.md](CHANGELOG.md) for moving an existing install.
 
 The repo holds two parts with the same name: the MCP server (the `ss_*` tools) and the skill in `skill/servicestudio-ui-macos` that tells the agent how to use them.
 
@@ -33,8 +33,7 @@ Checked on 12 Dec 2026 against the Service Studio MCP tool list in Kiro, on Serv
 
 Service Studio on macOS is an Avalonia app whose start page, dialogs and module editor are embedded Chromium views. macOS accessibility sees almost nothing inside them, only the window buttons, the tab names and the menu bar. So the server reads the screen with Apple's on-device Vision OCR and clicks by text, and uses accessibility for the tab names (module and environment), tab close buttons and the menus. Menu commands are pressed directly, which is the most reliable route where one exists.
 
-- No screenshots are sent to the model by default: tools return compact text with positions.
-- OCR runs on the Mac. The screenshots stay there; only the recognised text goes to the agent, and it can include module and environment names.
+- OCR runs on the Mac and no screenshots are sent to the model by default. Tools return compact text with positions, which can include module and environment names.
 - Capture plus OCR takes about 0.3 to 0.4 seconds once warm. The first OCR after start takes about 20 seconds while Vision loads its model; the server warms it up at launch.
 
 ## Tools
