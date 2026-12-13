@@ -4,7 +4,7 @@
 
 An MCP server that lets coding agents drive the **OutSystems Service Studio 11** UI on **macOS**, for the steps the official Service Studio MCP server does not cover, such as Manage Dependencies, creating applications and modules, and connecting to an environment. Where the Service Studio MCP covers a step, the agent uses it instead. See [What it adds to the Service Studio MCP](#what-it-adds-to-the-service-studio-mcp).
 
-Status: **0.2.1, early stage.** Built against Service Studio 11.55.100 and tested end to end with Kiro from 10 to 12 Dec 2026, and with Claude Code on 12 Dec. 0.2.1 closes the gaps found in a security review; see the CHANGELOG. Named ss-vision-mcp before 0.2.0; see [CHANGELOG.md](CHANGELOG.md) for moving an existing install.
+Status: **0.2.2, early stage.** Built against Service Studio 11.55.100 and tested end to end with Kiro from 10 to 12 Dec 2026, and with Claude Code on 12 and 14 Dec (also from the VS Code extension). 0.2.1 closes the gaps found in a security review; see the CHANGELOG. Named ss-vision-mcp before 0.2.0; see [CHANGELOG.md](CHANGELOG.md) for moving an existing install.
 
 The repo holds two parts with the same name: the MCP server (the `ss_*` tools) and the skill in `skill/servicestudio-ui-macos` that tells the agent how to use them.
 
@@ -233,13 +233,21 @@ An Allow dialog may be waiting behind another window or on another display. Look
 
 `ss_wait_for` can read no text while a module opens. The server retries a blank read once after bringing Service Studio forward, never treats a blank read as "idle" or "disappeared", and reports `blank_capture: true`. Check that Service Studio is visible on a display (not minimised or on another Space) and call `ss_state`, which also reads tab names through accessibility.
 
+### Screen capture did not finish within 10 seconds
+
+Every tool fails with "Screen capture did not finish ... within 10 seconds". Before 0.2.2 the call never returned instead ("Doing..." with nothing clicked).
+
+- If the message also says macOS reports no Screen Recording permission, grant Screen Recording and Accessibility to the app that runs the agent (Terminal, iTerm, Kiro, VS Code), quit it fully and reopen it.
+- If the permission is already on, macOS's screen recording service (`replayd`) may be stuck. It affects every copy of the server at once. Stop the agents' servers, run `killall replayd` (macOS restarts it), and try `ss_state` again. If that does not help, restart the Mac. Seen on 14 Dec 2026 with a Kiro copy and a VS Code copy of the server running side by side, so run one agent at a time when they both use the UI driver.
+- With the Claude Code extension, the server is started by VS Code, so the permission belongs to Visual Studio Code.
+
 ### OCR reports degraded
 
 Apple Vision's accurate model once returned nothing across the whole system until a reboot. The server falls back to the accurate model on the CPU, then the fast model, and reports degraded OCR. If it stays degraded, restart the Mac.
 
 ### Tab names are cut off on screen
 
-The tab strip truncates long names, so OCR never sees the whole environment host or module name. The server reads the complete tab names through accessibility. To make a module active, the agent uses `ss_switch_tab` with the exact module name.
+The tab strip truncates long names, and OCR can read several neighbouring tabs as one line of text, so it never sees the whole environment host or module name. The server reads the complete tab names through accessibility. To make a module active or close it, the agent uses `ss_switch_tab` or `ss_close_tab` with the exact module name; both find the tab through accessibility (`ss_close_tab` since 0.2.2).
 
 ### Service Studio looks busy forever
 

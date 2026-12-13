@@ -711,35 +711,29 @@ final class Tools {
         var obs = try await observe("window")
         if obs.dialog != nil { throw ToolError("A dialog is open. Close or answer it before closing a tab.") }
         if !obs.busy.isEmpty && !dry { throw ToolError("Service Studio is busy. Call ss_wait_for with until: idle first.") }
-        guard var tab = findTab(obs, module) else {
-            let strip = obs.elements.filter { $0.frame.midY < obs.main.frame.minY + 36 }.map { $0.text }
-            throw ToolError("No tab for module '\(module)'. Tab strip shows: \(strip.joined(separator: " | "))")
+        // Find the tab through accessibility first: its labels are complete, while OCR can merge
+        // neighbouring tabs into one line and cut labels off ("Orders (Shop) X * Other X Orders_Theme (Sho X",
+        // 14 Dec 2026), so an OCR-only match missed the right tab.
+        let want = Match.norm(module)
+        let axMatches = SS.tabs(app).filter { $0.kind == .module && Match.norm(SS.parseModule($0.label).module) == want }
+        if axMatches.count > 1 {
+            throw ToolError("'\(module)' is open in \(axMatches.count) tabs (\(axMatches.map { $0.label }.joined(separator: " | "))). Ask the user which one to close.")
         }
-        // 1. Accessibility close button (exact). 2. OCR'd "×" at the end of the tab text. 3. Tab frame + pixels.
+        let axTab = axMatches.first
+        var tab: Element? = axTab == nil ? findTab(obs, module) : nil
+        if axTab == nil && tab == nil {
+            let open = SS.tabs(app).filter { $0.kind == .module }.map { SS.parseModule($0.label).module }
+            throw ToolError("No open module tab named '\(module)'. Open module tabs: \(open.isEmpty ? "none (accessibility returned no tabs; call ss_state)" : open.joined(separator: ", ")).")
+        }
         var mark: CGPoint? = nil
         var how = "ocr"
-        if let b = SS.tabs(app).first(where: { t in
-            t.kind == .module && Match.norm(SS.parseModule(t.label).module) == Match.norm(module)
-        })?.closeButton {
-            mark = CGPoint(x: b.midX, y: b.midY); how = "accessibility close button"
-        }
-        if mark == nil { mark = closeMark(tab) }
-        if mark == nil {
-            // The close mark may only appear on hover.
-            Input.move(tab.center)
-            try await Task.sleep(nanoseconds: 400_000_000)
-            obs = try await observe("window")
-            if let t2 = findTab(obs, module) { tab = t2; mark = closeMark(t2) }
-        }
-        if mark == nil {
-            // OCR often drops the tiny close glyph. Use the tab's accessibility frame instead: the mark sits
-            // just inside its right edge. Confirm it from the pixels (a small light glyph on the dark tab).
-            let axTab = SS.tabs(app).first { t in
-                t.kind == .module && Match.norm(SS.parseModule(t.label).module) == Match.norm(module) && t.frame.width > 0
-            }
-            if let b = axTab?.closeButton {
+        if let axTab {
+            // 1. The tab's accessibility close button. 2. Its frame: the mark sits just inside the right edge,
+            // confirmed from the pixels where possible.
+            if let b = axTab.closeButton {
                 mark = CGPoint(x: b.midX, y: b.midY); how = "accessibility close button"
-            } else if let f = axTab?.frame {
+            } else if axTab.frame.width > 0 {
+                let f = axTab.frame
                 Input.move(CGPoint(x: f.midX, y: f.midY))  // the mark can be hover-only
                 try await Task.sleep(nanoseconds: 300_000_000)
                 obs = try await observe("window")
@@ -750,12 +744,26 @@ final class Tools {
                     mark = CGPoint(x: f.maxX - 14, y: f.midY); how = "tab frame (estimated)"
                 }
             }
+            // The mark must lie on this tab, never on a neighbour.
+            if let m = mark, axTab.frame.width > 0, !axTab.frame.insetBy(dx: -2, dy: -2).contains(m) {
+                throw ToolError("Not clicked: the close mark found for '\(axTab.label)' lies outside that tab. Ask the user to close the tab.")
+            }
+        } else if let t = tab {
+            // Fallback when accessibility gives no tab: OCR text, then hover and read again.
+            mark = closeMark(t)
+            if mark == nil {
+                Input.move(t.center)
+                try await Task.sleep(nanoseconds: 400_000_000)
+                obs = try await observe("window")
+                if let t2 = findTab(obs, module) { tab = t2; mark = closeMark(t2) }
+            }
         }
         guard let p = mark else {
-            throw ToolError("Found the tab '\(tab.text)' but no close mark on it. Ask the user to close the tab.")
+            throw ToolError("Found the tab '\(axTab?.label ?? tab?.text ?? module)' but no close mark on it. Ask the user to close the tab.")
         }
         guard SS.contains(p, in: obs.wins) else { throw ToolError("Refused: close mark is outside Service Studio's windows.") }
-        var out: [String: Any] = ["tab": tab.json, "close_mark": [round1(p.x), round1(p.y)], "found_by": how]
+        var out: [String: Any] = ["tab": axTab.map { ["text": $0.label, "kind": "module"] as [String: Any] } ?? tab?.json ?? [:],
+                                  "close_mark": [round1(p.x), round1(p.y)], "found_by": how]
         if dry {
             Input.move(p)
             out["dry_run"] = true
@@ -777,8 +785,12 @@ final class Tools {
                 out["next"] = "Ask the user which option to choose, then click it with ss_click_text. Never choose Don't Save without the user's answer."
                 return Tools.jsonResult(out)
             }
-            if !now.blank && findTab(now, module) == nil {
+            // Closed only when accessibility lists tabs and this one is gone. An empty list (timeout) or an
+            // OCR miss proves nothing: OCR can merge or cut tab labels, which would read as "closed".
+            let tabsNow = SS.tabs(app)
+            if !tabsNow.isEmpty, !tabsNow.contains(where: { $0.kind == .module && Match.norm(SS.parseModule($0.label).module) == want }) {
                 out["closed"] = true
+                out["checked_by"] = "accessibility"
                 return Tools.jsonResult(out)
             }
         }

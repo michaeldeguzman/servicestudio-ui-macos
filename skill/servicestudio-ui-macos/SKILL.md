@@ -5,7 +5,7 @@ description: Drive the OutSystems Service Studio 11 UI on macOS through the serv
 
 # Service Studio UI driver (macOS)
 
-Skill version 0.2.1, for the servicestudio-ui-macos server 0.2.1 (named ss-vision-mcp before 0.2.0). The master copy lives in the servicestudio-ui-macos repo (`skill/servicestudio-ui-macos`); other copies are taken from it.
+Skill version 0.2.2, for the servicestudio-ui-macos server 0.2.2 (named ss-vision-mcp before 0.2.0). The master copy lives in the servicestudio-ui-macos repo (`skill/servicestudio-ui-macos`); other copies are taken from it.
 
 ## Principles
 

@@ -30,12 +30,37 @@ struct Element {
 func round1(_ v: CGFloat) -> Double { (Double(v) * 10).rounded() / 10 }
 
 enum ScreenError: Error, CustomStringConvertible {
-    case notRunning, noWindow, noDisplay
+    case notRunning, noWindow, noDisplay, timeout(String)
     var description: String {
         switch self {
         case .notRunning: return "Service Studio is not running."
         case .noWindow: return "No on-screen Service Studio window (minimised, hidden, or on another Space?)."
         case .noDisplay: return "Could not find the display Service Studio is on."
+        case .timeout(let what):
+            let hint = CGPreflightScreenCaptureAccess() ? "" : " macOS reports no Screen Recording permission for the app that started this server."
+            return "Screen capture did not finish (\(what)) within 10 seconds.\(hint) Grant Screen Recording (and Accessibility) to the app that runs the agent, such as Terminal, Kiro or VS Code, restart that app, and try again. Nothing was clicked."
+        }
+    }
+}
+
+/// Runs `op` but gives up after `seconds`. ScreenCaptureKit can wait forever when macOS refuses the capture
+/// (seen 14 Dec 2026 when the server was started from VS Code: the tool call never returned). A task group would
+/// still wait for the hung child, so this resumes a continuation from whichever finishes first.
+final class OnceBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var done = false
+    func claim() -> Bool { lock.lock(); defer { lock.unlock() }; if done { return false }; done = true; return true }
+}
+
+func withTimeout<T>(_ seconds: Double, _ what: String, _ op: @escaping () async throws -> T) async throws -> T {
+    try await withCheckedThrowingContinuation { (cont: CheckedContinuation<T, Error>) in
+        let once = OnceBox()
+        Task {
+            do { let v = try await op(); if once.claim() { cont.resume(returning: v) } }
+            catch { if once.claim() { cont.resume(throwing: error) } }
+        }
+        DispatchQueue.global().asyncAfter(deadline: .now() + seconds) {
+            if once.claim() { cont.resume(throwing: ScreenError.timeout(what)) }
         }
     }
 }
@@ -45,7 +70,9 @@ enum Screen {
     /// Native pixel scale for OCR quality; OCR boxes are normalised so there is no Retina drift.
     static func capture(_ app: NSRunningApplication, region: CGRect?) async throws -> Capture {
         let t0 = Date()
-        let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+        let content = try await withTimeout(10, "listing windows") {
+            try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+        }
         let wins = content.windows.filter {
             $0.owningApplication?.processID == app.processIdentifier && $0.frame.width > 20 && $0.frame.height > 20
         }
@@ -66,7 +93,9 @@ enum Screen {
         cfg.width = max(1, Int((target.width * scale).rounded()))
         cfg.height = max(1, Int((target.height * scale).rounded()))
         cfg.showsCursor = false
-        let img = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: cfg)
+        let img = try await withTimeout(10, "capturing the screen") {
+            try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: cfg)
+        }
         return Capture(image: img, region: target, scale: scale, ms: Int(Date().timeIntervalSince(t0) * 1000))
     }
 

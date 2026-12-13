@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.2 (14 Dec 2026)
+
+- A screen capture that macOS refused could wait forever, so a tool call stayed on "Doing..." with nothing clicked. Seen when the server was started from the Claude Code extension in VS Code. Capture now gives up after 10 seconds with an error that names the missing Screen Recording permission.
+- `ss_close_tab` could not find a module tab when OCR read several neighbouring tabs as one line of text and cut the label off. Seen with three tabs read as "A (App) X * B X A_Theme (App..." : the tool looked for A_Theme and found only A. It now finds the tab, its close button and whether it closed through accessibility, which always has the full labels, and uses the screen text only when accessibility gives no tabs. The close mark must lie on that tab, and a module open in two tabs is refused. Before, an OCR miss after the click could also be reported as `closed: true` with the tab still open.
+
 ## 0.2.1 (12 Dec 2026)
 
 Security fixes from a review of 0.2.0. Nothing changes for normal use, but some calls that went through before are now refused.
